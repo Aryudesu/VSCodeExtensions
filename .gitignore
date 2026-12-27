@@ -1,0 +1,10 @@
+**/node_modules/
+**/*.vsix
+**/*.zip
+**/.DS_Store
+**/Thumbs.db
+**/.env
+**/.env.*
+**/coverage/
+**/dist/
+!.gitignore

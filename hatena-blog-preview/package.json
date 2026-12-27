@@ -1,0 +1,220 @@
+{
+  "name": "hatena-blog-preview",
+  "displayName": "Hatena Blog Preview",
+  "description": "はてな記法と数式をローカルでプレビュー。数学ブログの記事一覧・検索にも対応。",
+  "version": "0.1.0",
+  "publisher": "math-blog-tools",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Other",
+    "Programming Languages",
+    "Visualization"
+  ],
+  "keywords": [
+    "hatena",
+    "math",
+    "tex",
+    "katex",
+    "blog",
+    "preview"
+  ],
+  "activationEvents": [
+    "onCommand:hatenaPreview.open",
+    "onCommand:hatenaPreview.search",
+    "onView:hatenaPreview.articles",
+    "onLanguage:plaintext",
+    "onLanguage:hatena"
+  ],
+  "main": "./extension.js",
+  "extensionKind": [
+    "workspace"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": true
+    }
+  },
+  "icon": "media/icon.png",
+  "contributes": {
+    "languages": [
+      {
+        "id": "hatena",
+        "aliases": [
+          "Hatena",
+          "はてな記法"
+        ],
+        "extensions": [
+          ".hatena",
+          ".hatenablog"
+        ],
+        "configuration": "language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "hatena",
+        "scopeName": "text.hatena",
+        "path": "./syntaxes/hatena.tmLanguage.json"
+      }
+    ],
+    "commands": [
+      {
+        "command": "hatenaPreview.open",
+        "title": "プレビューを横に表示",
+        "category": "Hatena Blog",
+        "icon": "$(open-preview)"
+      },
+      {
+        "command": "hatenaPreview.search",
+        "title": "記事の全文検索",
+        "category": "Hatena Blog",
+        "icon": "$(search)"
+      },
+      {
+        "command": "hatenaPreview.refresh",
+        "title": "記事一覧を更新",
+        "category": "Hatena Blog",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "hatenaPreview.openArticle",
+        "title": "記事を開いてプレビュー",
+        "category": "Hatena Blog"
+      },
+      {
+        "command": "hatenaPreview.enableLanguage",
+        "title": "はてな記法モードに切り替え",
+        "category": "Hatena Blog"
+      }
+    ],
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "hatenaPreview",
+          "title": "Hatena Blog",
+          "icon": "media/activity.svg"
+        }
+      ]
+    },
+    "views": {
+      "hatenaPreview": [
+        {
+          "id": "hatenaPreview.articles",
+          "name": "記事一覧"
+        }
+      ]
+    },
+    "viewsWelcome": [
+      {
+        "view": "hatenaPreview.articles",
+        "contents": "ブログのフォルダーを開くと記事が表示されます。\n[フォルダーを開く](command:vscode.openFolder)"
+      }
+    ],
+    "menus": {
+      "editor/title": [
+        {
+          "command": "hatenaPreview.open",
+          "when": "resourceExtname == .txt || resourceLangId == hatena || resourceExtname == .md",
+          "group": "navigation@10"
+        }
+      ],
+      "view/title": [
+        {
+          "command": "hatenaPreview.search",
+          "when": "view == hatenaPreview.articles",
+          "group": "navigation@1"
+        },
+        {
+          "command": "hatenaPreview.refresh",
+          "when": "view == hatenaPreview.articles",
+          "group": "navigation@2"
+        }
+      ],
+      "explorer/context": [
+        {
+          "command": "hatenaPreview.openArticle",
+          "when": "resourceExtname == .txt || resourceExtname == .hatena || resourceExtname == .hatenablog || resourceExtname == .md",
+          "group": "navigation@20"
+        }
+      ],
+      "editor/context": [
+        {
+          "command": "hatenaPreview.enableLanguage",
+          "when": "resourceLangId == plaintext",
+          "group": "1_modification@20"
+        }
+      ]
+    },
+    "keybindings": [
+      {
+        "command": "hatenaPreview.open",
+        "key": "ctrl+k v",
+        "mac": "cmd+k v",
+        "when": "editorTextFocus && (resourceExtname == .txt || resourceLangId == hatena)"
+      }
+    ],
+    "configuration": {
+      "title": "Hatena Blog Preview",
+      "properties": {
+        "hatenaPreview.filePattern": {
+          "type": "string",
+          "default": "**/*.{txt,hatena,hatenablog,md}",
+          "description": "記事一覧に含める glob。既存の .txt をそのまま使用できます。"
+        },
+        "hatenaPreview.excludePattern": {
+          "type": "string",
+          "default": "**/{.git,node_modules,.vscode,dist,build,out}/**",
+          "description": "記事一覧・検索から除外する glob。"
+        },
+        "hatenaPreview.syncScroll": {
+          "type": "boolean",
+          "default": true,
+          "description": "ソースとプレビューのスクロールを同期。"
+        },
+        "hatenaPreview.mathDiagnostics": {
+          "type": "boolean",
+          "default": true,
+          "description": "プレビュー中の記事の数式構文エラーを Problems に表示。数学的な正誤は判断しません。"
+        },
+        "hatenaPreview.theme": {
+          "type": "string",
+          "enum": [
+            "light",
+            "dark",
+            "auto"
+          ],
+          "default": "light",
+          "description": "記事プレビューの配色。"
+        },
+        "hatenaPreview.followActiveEditor": {
+          "type": "boolean",
+          "default": true,
+          "description": "開いている記事にプレビューを追従。"
+        }
+      }
+    }
+  },
+  "scripts": {
+    "test": "node --test",
+    "package": "vsce package --no-git-tag-version"
+  },
+  "dependencies": {
+    "katex": "0.19.2"
+  },
+  "devDependencies": {
+    "@vscode/vsce": "4.1.1"
+  },
+  "author": "Aryu",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Aryudesu/VSCodeExtensions.git",
+    "directory": "hatena-blog-preview"
+  },
+  "homepage": "https://github.com/Aryudesu/VSCodeExtensions/tree/main/hatena-blog-preview",
+  "bugs": {
+    "url": "https://github.com/Aryudesu/VSCodeExtensions/issues"
+  }
+}

@@ -1,0 +1,15 @@
+.git/**
+.github/**
+.vscode/**
+test/**
+*.vsix
+*.zip
+package-lock.json
+node_modules/katex/src/**
+node_modules/katex/test/**
+node_modules/katex/docs/**
+node_modules/katex/dist/contrib/**
+node_modules/katex/dist/*.mjs
+node_modules/katex/dist/katex-swap*
+node_modules/katex/dist/katex.css
+node_modules/katex/dist/katex.min.js
