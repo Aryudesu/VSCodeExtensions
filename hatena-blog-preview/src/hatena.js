@@ -105,7 +105,7 @@ function parseHatena(source, options={}) {
     if(r.error && !emittedProblems.has(i)){
       problems.push({...tok,message:r.error}); emittedProblems.add(i);
     }
-    return '<span class="'+(display?'math-block':'math-inline')+'" data-math-line="'+tok.line+'">'+r.html+'</span>';
+    return '<span class="'+(display?'math-block':'math-inline')+'" data-math-line="'+tok.line+'" data-math-end-line="'+tok.endLine+'">'+r.html+'</span>';
   }
 
   function inline(input, display=false) {
@@ -151,11 +151,17 @@ function parseHatena(source, options={}) {
   const chunks=[];
   let paragraph=[];
   let quote=false, code=null, detailsDepth=0, list=null, table=null;
-  const add=(tag,line,inner,cls='')=>chunks.push('<'+tag+' data-line="'+line+'"'+(cls?' class="'+cls+'"':'')+'>'+inner+'</'+tag+'>');
+  const detailsStack=[];
+  const endOfMath=(text,line)=>{
+    let end=line;
+    for(const match of text.matchAll(mathMarker)) end=Math.max(end,tokens[Number(match[1])]?.endLine??line);
+    return end;
+  };
+  const add=(tag,line,inner,cls='',endLine=line)=>chunks.push('<'+tag+' data-line="'+line+'" data-line-end="'+endLine+'"'+(cls?' class="'+cls+'"':'')+'>'+inner+'</'+tag+'>');
   const flushParagraph=()=>{
     if(!paragraph.length)return;
     const first=paragraph[0].line;
-    const inner=paragraph.map(p=>'<span class="source-line" data-line="'+p.line+'">'+inline(p.text)+'</span>').join('<br>');
+    const inner=paragraph.map(p=>'<span class="source-line" data-line="'+p.line+'" data-line-end="'+endOfMath(p.text,p.line)+'">'+inline(p.text)+'</span>').join('<br>');
     add('p',first,inner); paragraph=[];
   };
   const flushList=()=>{
@@ -169,7 +175,7 @@ function parseHatena(source, options={}) {
         if(item.depth>level){
           const nested=renderItems(i,item.depth);html+='<'+tag+'>'+nested.html+'</'+tag+'>'; i=nested.i; continue;
         }
-        html+='<li data-line="'+item.line+'">'+inline(item.text); i++;
+        html+='<li data-line="'+item.line+'" data-line-end="'+endOfMath(item.text,item.line)+'">'+inline(item.text); i++;
         if(i<items.length&&items[i].depth>level){const nested=renderItems(i,items[i].depth);html+='<'+tag+'>'+nested.html+'</'+tag+'>';i=nested.i;}
         html+='</li>';
       }
@@ -179,7 +185,7 @@ function parseHatena(source, options={}) {
   };
   const flushTable=()=>{
     if(!table)return;
-    const html=table.rows.map(r=>'<tr data-line="'+r.line+'">'+r.cells.map(c=>{
+    const html=table.rows.map(r=>'<tr data-line="'+r.line+'" data-line-end="'+endOfMath(r.cells.join('|'),r.line)+'">'+r.cells.map(c=>{
       const head=c.startsWith('*');const tag=head?'th':'td';return '<'+tag+'>'+inline(head?c.slice(1):c)+'</'+tag+'>';
     }).join('')+'</tr>').join('');
     add('div',table.line,'<table><tbody>'+html+'</tbody></table>','table-wrap');table=null;
@@ -189,7 +195,7 @@ function parseHatena(source, options={}) {
   for(let line=0;line<lines.length;line++){
     const text=lines[line], trim=text.trim();
     if(code){
-      if(trim===code.end){add('pre',code.line,'<code>'+escapeHtml(rawMarkers(code.body.join('\n')))+'</code>');code=null;}
+      if(trim===code.end){add('pre',code.line,'<code>'+escapeHtml(rawMarkers(code.body.join('\n')))+'</code>','',line);code=null;}
       else code.body.push(text);
       continue;
     }
@@ -215,7 +221,7 @@ function parseHatena(source, options={}) {
       const label=trim.slice(stars).trim();
       const level=Math.min(stars+1,6), id='section-'+(++headingCount);
       headings.push({id,line,level,label:plain(label)});
-      chunks.push('<h'+level+' id="'+id+'" data-line="'+line+'">'+inline(label)+'</h'+level+'>');continue;
+      chunks.push('<h'+level+' id="'+id+'" data-line="'+line+'" data-line-end="'+endOfMath(label,line)+'">'+inline(label)+'</h'+level+'>');continue;
     }
     if((m=trim.match(/^([-+]+)\s+(.+)$/))){
       flushParagraph();flushTable();
@@ -230,8 +236,8 @@ function parseHatena(source, options={}) {
       table.rows.push({line,cells:trim.slice(1,-1).split('|')});continue;
     }
     if(!trim){flush();continue;}
-    if(/^<details(?:\s[^>]*)?>$/i.test(trim)){flush();chunks.push('<details data-line="'+line+'">');detailsDepth++;continue;}
-    if(/^<\/details>$/i.test(trim)&&detailsDepth){flush();chunks.push('</details>');detailsDepth--;continue;}
+    if(/^<details(?:\s[^>]*)?>$/i.test(trim)){flush();detailsStack.push({index:chunks.length,line});chunks.push('<details data-line="'+line+'">');detailsDepth++;continue;}
+    if(/^<\/details>$/i.test(trim)&&detailsDepth){flush();const open=detailsStack.pop();chunks[open.index]='<details data-line="'+open.line+'" data-line-end="'+line+'">';chunks.push('</details>');detailsDepth--;continue;}
     if((m=trim.match(/^<summary>([\s\S]*)<\/summary>$/i))&&detailsDepth){flush();add('summary',line,inline(m[1]));continue;}
     // Hatena's figure-image wrappers are common for legacy archive photos.
     if((m=trim.match(/^>?\s*<figure(?:\s[^>]*?)?>([\s\S]*?)<\/figure>\s*<?$/i))){
@@ -240,16 +246,16 @@ function parseHatena(source, options={}) {
       add('figure',line,inline(image)+(caption?'<figcaption>'+inline(caption[1])+'</figcaption>':''));continue;
     }
     if(/^(?:\uE000\d+\uE001\s*)+$/.test(trim)){
-      flush();add('div',line,inline(trim,true),'equation');continue;
+      flush();add('div',line,inline(trim,true),'equation',endOfMath(trim,line));continue;
     }
     if(/^\[f:id:/.test(trim)||/^\[https?:\/\/.*:(?:embed(?::cite)?|cite)\]$/.test(trim)){
       flush();add('div',line,inline(trim),'reference-block');continue;
     }
     flushList();flushTable();paragraph.push({line,text});
   }
-  if(code)add('pre',code.line,'<code>'+escapeHtml(rawMarkers(code.body.join('\n')))+'</code>');
+  if(code)add('pre',code.line,'<code>'+escapeHtml(rawMarkers(code.body.join('\n')))+'</code>','',lines.length-1);
   flush();
-  while(detailsDepth-->0)chunks.push('</details>');
+  while(detailsDepth-->0){const open=detailsStack.pop();chunks[open.index]='<details data-line="'+open.line+'" data-line-end="'+(lines.length-1)+'">';chunks.push('</details>');}
   if(quote)chunks.push('</blockquote>');
   const tocHtml=(line,headings)=>headings.length
     ? '<nav class="contents" data-line="'+line+'" aria-label="目次"><div class="contents-title">目次</div><ul>'+headings.map(h=>'<li class="toc-level-'+Math.min(h.level,6)+'"><a href="#'+h.id+'" data-heading="'+h.id+'">'+escapeHtml(h.label)+'</a></li>').join('')+'</ul></nav>'
