@@ -66,6 +66,8 @@ Hatena Blog Preview は、はてなブログの下書きや過去の記事をロ
 code --install-extension hatena-blog-preview-0.1.1.vsix
 ```
 
+> 初期の試用版（拡張機能ID `math-blog-tools.hatena-blog-preview`）をインストール済みの場合は、競合を避けるため旧版をアンインストールしてから公開版（`Aryu.hatena-blog-preview`）をインストールしてください。
+
 ## 対応記法
 
 | はてな記法 | 表示 |
