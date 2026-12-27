@@ -1,7 +1,7 @@
 {
   "name": "hatena-blog-preview",
   "displayName": "Hatena Blog Preview",
-  "description": "はてな記法と数式をローカルでプレビュー。数学ブログの記事一覧・検索にも対応。",
+  "description": "はてな記法をリアルタイムにプレビュー。LaTeX数式、スクロール同期、記事一覧・全文検索に対応。",
   "version": "0.1.1",
   "publisher": "math-blog-tools",
   "license": "MIT",
@@ -19,7 +19,11 @@
     "tex",
     "katex",
     "blog",
-    "preview"
+    "preview",
+    "hatenablog",
+    "latex",
+    "markup",
+    "offline"
   ],
   "activationEvents": [
     "onCommand:hatenaPreview.open",
