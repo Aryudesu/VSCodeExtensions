@@ -102,8 +102,23 @@ function parseHatena(source, options={}) {
   function math(i,display) {
     const tok=tokens[Number(i)]; if(!tok)return '';
     const r=renderMath(tok.tex, display);
-    if(r.error && !emittedProblems.has(i)){
-      problems.push({...tok,message:r.error}); emittedProblems.add(i);
+    if(!emittedProblems.has(i)){
+      emittedProblems.add(i);
+      if(r.error)problems.push({...tok,message:r.error});
+      // Hatena Blog may interpret a literal '<' as the start of HTML even
+      // inside a TeX tag. Warn without changing the locally rendered math.
+      // Use source coordinates, not the trimmed/normalized TeX used by KaTeX.
+      tok.tex.split('\n').forEach((text, offset)=>{
+        for(let column=text.indexOf('<');column!==-1;column=text.indexOf('<',column+1)){
+          problems.push({
+            line:tok.line+offset,
+            column:column+(offset===0?tok.column+5:0),
+            length:1,
+            code:'hatena-raw-less-than',
+            message:'[tex: … ] 内の半角 < ははてなブログで HTML と解釈される可能性があります。\\lt を使用してください。'
+          });
+        }
+      });
     }
     return '<span class="'+(display?'math-block':'math-inline')+'" data-math-line="'+tok.line+'" data-math-end-line="'+tok.endLine+'">'+r.html+'</span>';
   }
