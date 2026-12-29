@@ -1,19 +1,16 @@
 'use strict';
 const vscode = require('vscode');
 const crypto = require('node:crypto');
-const path = require('node:path');
+const {articlePathMeta,buildArticleTree} = require('./src/article-tree');
 const {parseHatena,escapeHtml,safeUrl} = require('./src/hatena');
 
 const config = () => vscode.workspace.getConfiguration('hatenaPreview');
 const relative = uri => vscode.workspace.asRelativePath(uri, (vscode.workspace.workspaceFolders||[]).length>1);
 const isArticle = document => document && (document.languageId==='hatena' || /\.(txt|hatena|hatenablog|md)$/i.test(document.uri.path) || document.uri.scheme==='untitled');
 function fileMeta(uri) {
-  const p=relative(uri).replace(/\\/g,'/');
-  const name=path.posix.basename(p).replace(/\.[^.]+$/,'');
-  const title=name.replace(/^\d+[_-]/,'');
-  const date=p.split('/').find(x=>/^\d{8}$/.test(x));
-  const year=date?.slice(0,4)||p.split('/').find(x=>/^\d{4}$/.test(x))||'その他';
-  return {uri,p,title,year,date,dateLabel:date?date.slice(0,4)+'/'+date.slice(4,6)+'/'+date.slice(6,8):''};
+  const folder=vscode.workspace.getWorkspaceFolder(uri);
+  const workspacePath=folder?vscode.workspace.asRelativePath(uri,false):relative(uri);
+  return {uri,...articlePathMeta(relative(uri),workspacePath,folder?.uri.toString()||'')};
 }
 
 class ArticleTree {
@@ -31,18 +28,16 @@ class ArticleTree {
     return this.cache;
   }
   async getChildren(element){
-    const articles=await this.files();
-    if(!element){
-      const years=[...new Set(articles.map(x=>x.year))].sort((a,b)=>b.localeCompare(a,'ja',{numeric:true}));
-      return years.map(year=>({kind:'year',year,size:articles.filter(x=>x.year===year).length}));
-    }
-    if(element.kind==='year')return articles.filter(x=>x.year===element.year).map(x=>({...x,kind:'article'}));
-    return [];
+    if(element)return element.children||[];
+    return buildArticleTree(await this.files());
   }
   getTreeItem(element){
-    if(element.kind==='year'){
-      const item=new vscode.TreeItem(element.year==='その他'?element.year:element.year+'年',vscode.TreeItemCollapsibleState.Collapsed);
-      item.id='year:'+element.year;item.description=element.size+'記事';item.iconPath=new vscode.ThemeIcon('calendar');
+    if(element.kind==='year'||element.kind==='folder'||element.kind==='other'){
+      const label=element.kind==='year'?element.year+'年':element.name;
+      const item=new vscode.TreeItem(label,vscode.TreeItemCollapsibleState.Collapsed);
+      item.id=element.id;item.description=element.size+'記事';
+      item.iconPath=new vscode.ThemeIcon(element.kind==='year'?'calendar':'folder');
+      if(element.p)item.tooltip=element.p;
       return item;
     }
     const item=new vscode.TreeItem(element.title,vscode.TreeItemCollapsibleState.None);
@@ -76,7 +71,16 @@ class Preview {
         if(!this.panel||!this.ready||Date.now()<this.guardUntil||!config().get('syncScroll',true)||event.textEditor.document.uri.toString()!==this.document?.uri.toString()||!event.visibleRanges.length)return;
         this.editor=event.textEditor;
         clearTimeout(this.scrollTimer);
-        this.scrollTimer=setTimeout(()=>this.panel?.webview.postMessage({type:'scrollTo',line:event.visibleRanges[0].start.line}),50);
+        const key=event.textEditor.document.uri.toString();
+        this.scrollTimer=setTimeout(()=>{
+          if(!this.panel||!this.ready||Date.now()<this.guardUntil||!config().get('syncScroll',true)||this.document?.uri.toString()!==key)return;
+          const start=event.textEditor.visibleRanges[0]?.start;
+          if(!start)return;
+          // A non-zero character can correspond to a wrapped source line.
+          const length=event.textEditor.document.lineAt(start.line).text.length;
+          const line=start.line+(length?start.character/length:0);
+          this.panel.webview.postMessage({type:'scrollTo',line,key});
+        },40);
       }),
       vscode.workspace.onDidChangeConfiguration(event=>{
         if(event.affectsConfiguration('hatenaPreview')&&this.panel){
@@ -93,7 +97,7 @@ class Preview {
   select(document,editor) {
     if(!document)return;
     const changed=this.document?.uri.toString()!==document.uri.toString();
-    if(changed&&this.document)this.diagnostics.delete(this.document.uri);
+    if(changed){clearTimeout(this.scrollTimer);this.guardUntil=0;if(this.document)this.diagnostics.delete(this.document.uri);}
     this.document=document;
     if(editor)this.editor=editor;
     if(changed||!this.current)this.render(true);
@@ -128,6 +132,7 @@ class Preview {
       '<body data-theme="light"><header class="toolbar"><div class="toolbar-brand"><span class="brand-mark">Σ</span><div><strong>Hatena Blog Preview</strong><span id="filename" class="toolbar-sub">記事を開いてください</span></div></div><div class="toolbar-actions">'+
       '<button id="pin" title="表示する記事を固定" aria-label="表示する記事を固定" aria-pressed="false">固定</button><button id="sync" aria-pressed="true" title="スクロール同期">同期</button><button id="theme" title="配色を変更" aria-label="配色を変更">ライト</button><button id="top" title="記事の先頭へ">先頭 ↑</button></div></header>'+
       '<main id="page"><div class="paper"><header class="article-header"><div id="date" class="date"></div><h1 id="title">Hatena Blog Preview</h1><div id="path" class="article-path"></div><div id="meta" class="article-meta"></div></header><section id="warnings" hidden></section><article id="article"><p>記事を読み込んでいます…</p></article><footer class="article-footer">Hatena Blog Preview · ローカル表示</footer></div></main>'+
+      '<script nonce="'+nonce+'" src="'+uri('media','scroll-map.js')+'"></script>'+
       '<script nonce="'+nonce+'" src="'+uri('media','preview.js')+'"></script></body></html>';
   }
   scheduleRender(){
@@ -157,7 +162,9 @@ class Preview {
       const size=doc.lineAt(line).text.length;
       const start=Math.min(p.column||0,size),end=Math.min(size,start+Math.max(p.length||5,1));
       const diagnostic=new vscode.Diagnostic(new vscode.Range(line,start,line,end),p.message,vscode.DiagnosticSeverity.Warning);
-      diagnostic.source='Hatena TeX (KaTeX)';return diagnostic;
+      diagnostic.source=p.code==='hatena-raw-less-than'?'Hatena TeX':'Hatena TeX (KaTeX)';
+      if(p.code)diagnostic.code=p.code;
+      return diagnostic;
     });
     this.diagnostics.set(doc.uri,entries);
   }
@@ -183,12 +190,13 @@ class Preview {
       await config().update('theme',msg.value,vscode.ConfigurationTarget.Global);return;
     }
     if(!this.document||!Number.isFinite(msg.line)||!['scroll','reveal'].includes(msg.type))return;
-    if(msg.type==='scroll'&&(!config().get('syncScroll',true)||Date.now()<this.guardUntil))return;
+    if(msg.type==='scroll'&&(!config().get('syncScroll',true)||Date.now()<this.guardUntil||(msg.key&&msg.key!==this.document.uri.toString())))return;
     const line=Math.max(0,Math.min(this.document.lineCount-1,Math.floor(msg.line)));
     let editor=vscode.window.visibleTextEditors.find(x=>x.document.uri.toString()===this.document.uri.toString());
     if(!editor&&msg.type==='reveal')editor=await vscode.window.showTextDocument(this.document,{viewColumn:vscode.ViewColumn.One,preserveFocus:false});
     if(!editor)return;
-    this.guardUntil=Date.now()+250;
+    clearTimeout(this.scrollTimer);
+    this.guardUntil=Date.now()+160;
     const position=new vscode.Position(line,0);
     if(msg.type==='reveal'){
       await vscode.window.showTextDocument(editor.document,{viewColumn:editor.viewColumn,preserveFocus:false});
