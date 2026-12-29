@@ -167,7 +167,9 @@ class Preview {
       const size=doc.lineAt(line).text.length;
       const start=Math.min(p.column||0,size),end=Math.min(size,start+Math.max(p.length||5,1));
       const diagnostic=new vscode.Diagnostic(new vscode.Range(line,start,line,end),p.message,vscode.DiagnosticSeverity.Warning);
-      diagnostic.source='Hatena TeX (KaTeX)';return diagnostic;
+      diagnostic.source=p.code==='hatena-raw-less-than'?'Hatena TeX':'Hatena TeX (KaTeX)';
+      if(p.code)diagnostic.code=p.code;
+      return diagnostic;
     });
     this.diagnostics.set(doc.uri,entries);
   }

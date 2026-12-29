@@ -2,7 +2,7 @@
   "name": "hatena-blog-preview",
   "displayName": "Hatena Blog Preview",
   "description": "はてな記法をリアルタイムにプレビュー。LaTeX数式、スクロール同期、記事一覧・全文検索に対応。",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "publisher": "Aryu",
   "license": "MIT",
   "engines": {
@@ -181,7 +181,7 @@
         "hatenaPreview.mathDiagnostics": {
           "type": "boolean",
           "default": true,
-          "description": "プレビュー中の記事の数式構文エラーを Problems に表示。数学的な正誤は判断しません。"
+          "description": "プレビュー中の記事の数式構文エラー・はてなブログとの互換性に関する警告を Problems に表示。数学的な正誤は判断しません。"
         },
         "hatenaPreview.theme": {
           "type": "string",

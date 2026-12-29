@@ -48,3 +48,45 @@ test('BOM and CRLF normalized',()=>{
   const p=parseHatena('\uFEFF* タイトル\r\n\r\n[tex:x]\r\n');
   assert.equal(p.lineCount,4);assert.equal(p.headings[0].line,0);assert.equal(p.mathCount,1);
 });
+
+test('literal less-than in rendered TeX is warned at each exact source position',()=>{
+  const source=String.raw`説明 [tex:a<b<c] と [tex:x<y]
+[tex:
+  \begin{align*}
+  A &< B\\
+  C &< D
+  \end{align*}]
+[tex:\sqrt[3]{x}<y]`;
+  const p=parseHatena(source);
+  assert.equal(p.mathCount,4);
+  assert.equal((p.html.match(/class="katex"/g)||[]).length,4);
+  assert.equal(p.problems.length,6);
+  const lines=source.split('\n');
+  const expected=lines.flatMap((text,line)=>Array.from(text.matchAll(/</g),match=>[line,match.index,1]));
+  assert.deepEqual(p.problems.map(({line,column,length})=>[line,column,length]),expected);
+  for(const warning of p.problems){
+    assert.equal(warning.code,'hatena-raw-less-than');
+    assert.match(warning.message,/\\lt/);
+  }
+});
+test('less-than warnings ignore body text, HTML, code blocks and TeX commands',()=>{
+  const p=parseHatena(String.raw`x < y
+<b>強調</b>
+[tex:a\lt b\leq c>d]
+>||
+[tex:a<b]
+||<
+[tex:x\lt y]`);
+  assert.equal(p.problems.length,0);
+  assert.doesNotMatch(p.html,/math-error/);
+});
+test('less-than compatibility warning coexists with a KaTeX error',()=>{
+  const p=parseHatena(String.raw`[tex:a<\unknowncommand{b}]`);
+  assert.equal(p.problems.length,2);
+  assert.equal(p.problems.filter(problem=>problem.code==='hatena-raw-less-than').length,1);
+  assert.match(p.html,/math-error/);
+});
+test('less-than warning positions survive CRLF line endings',()=>{
+  const p=parseHatena('前置き\r\n[tex:a\r\n < b]');
+  assert.deepEqual(p.problems.map(({line,column,length})=>[line,column,length]),[[2,1,1]]);
+});
