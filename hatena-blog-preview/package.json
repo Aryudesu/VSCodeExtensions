@@ -2,7 +2,7 @@
   "name": "hatena-blog-preview",
   "displayName": "Hatena Blog Preview",
   "description": "はてな記法をリアルタイムにプレビュー。LaTeX数式、スクロール同期、記事一覧・全文検索に対応。",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "publisher": "Aryu",
   "license": "MIT",
   "engines": {

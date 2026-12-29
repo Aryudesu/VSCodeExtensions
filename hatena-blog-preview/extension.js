@@ -1,19 +1,16 @@
 'use strict';
 const vscode = require('vscode');
 const crypto = require('node:crypto');
-const path = require('node:path');
+const {articlePathMeta,buildArticleTree} = require('./src/article-tree');
 const {parseHatena,escapeHtml,safeUrl} = require('./src/hatena');
 
 const config = () => vscode.workspace.getConfiguration('hatenaPreview');
 const relative = uri => vscode.workspace.asRelativePath(uri, (vscode.workspace.workspaceFolders||[]).length>1);
 const isArticle = document => document && (document.languageId==='hatena' || /\.(txt|hatena|hatenablog|md)$/i.test(document.uri.path) || document.uri.scheme==='untitled');
 function fileMeta(uri) {
-  const p=relative(uri).replace(/\\/g,'/');
-  const name=path.posix.basename(p).replace(/\.[^.]+$/,'');
-  const title=name.replace(/^\d+[_-]/,'');
-  const date=p.split('/').find(x=>/^\d{8}$/.test(x));
-  const year=date?.slice(0,4)||p.split('/').find(x=>/^\d{4}$/.test(x))||'その他';
-  return {uri,p,title,year,date,dateLabel:date?date.slice(0,4)+'/'+date.slice(4,6)+'/'+date.slice(6,8):''};
+  const folder=vscode.workspace.getWorkspaceFolder(uri);
+  const workspacePath=folder?vscode.workspace.asRelativePath(uri,false):relative(uri);
+  return {uri,...articlePathMeta(relative(uri),workspacePath,folder?.uri.toString()||'')};
 }
 
 class ArticleTree {
@@ -31,18 +28,16 @@ class ArticleTree {
     return this.cache;
   }
   async getChildren(element){
-    const articles=await this.files();
-    if(!element){
-      const years=[...new Set(articles.map(x=>x.year))].sort((a,b)=>b.localeCompare(a,'ja',{numeric:true}));
-      return years.map(year=>({kind:'year',year,size:articles.filter(x=>x.year===year).length}));
-    }
-    if(element.kind==='year')return articles.filter(x=>x.year===element.year).map(x=>({...x,kind:'article'}));
-    return [];
+    if(element)return element.children||[];
+    return buildArticleTree(await this.files());
   }
   getTreeItem(element){
-    if(element.kind==='year'){
-      const item=new vscode.TreeItem(element.year==='その他'?element.year:element.year+'年',vscode.TreeItemCollapsibleState.Collapsed);
-      item.id='year:'+element.year;item.description=element.size+'記事';item.iconPath=new vscode.ThemeIcon('calendar');
+    if(element.kind==='year'||element.kind==='folder'||element.kind==='other'){
+      const label=element.kind==='year'?element.year+'年':element.name;
+      const item=new vscode.TreeItem(label,vscode.TreeItemCollapsibleState.Collapsed);
+      item.id=element.id;item.description=element.size+'記事';
+      item.iconPath=new vscode.ThemeIcon(element.kind==='year'?'calendar':'folder');
+      if(element.p)item.tooltip=element.p;
       return item;
     }
     const item=new vscode.TreeItem(element.title,vscode.TreeItemCollapsibleState.None);
